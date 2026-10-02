@@ -14,6 +14,11 @@ from backend.utils import formatarReal, normalizarTexto
 from gui import compromissos
 
 
+# Data a partir da qual as movimentações passam a compor o saldo disponível.
+# Compras de cartão anteriores a este marco continuam compondo suas faturas.
+INICIO_CONTROLE_SALDO = (2026, 8)
+
+
 # ==========================
 # SOMATÓRIOS
 # ==========================
@@ -507,41 +512,90 @@ def calcularValorGuardar():
 # ==========================
 
 def calcularSaldoInicial():
-
+    """Retorna o fechamento do mês anterior como abertura do mês atual."""
     hoje = datetime.today()
-
 
     if hoje.month == 1:
         mes_anterior = 12
         ano_anterior = hoje.year - 1
-
     else:
         mes_anterior = hoje.month - 1
         ano_anterior = hoje.year
 
-    receitas = somarReceitasPorMes(mes_anterior, ano_anterior)
-    reserva = somarReceitasParaReservaNoMes(mes_anterior, ano_anterior)  * (lerConfiguracoes()["percentualReserva"] / 100)
-    compromissos = somarCompromissosPorMes(mes_anterior, ano_anterior)
-    fatura = somarFaturaPorMes(mes_anterior, ano_anterior)
-    despesas = somarDespesasAVista(mes_anterior, ano_anterior)
+    return calcularSaldoFechamentoMes(mes_anterior, ano_anterior)
 
+
+def obterInicioControleSaldo():
+    """Retorna o primeiro período do histórico de saldo disponível."""
+    return INICIO_CONTROLE_SALDO
+
+
+def avancarPeriodo(mes, ano):
+    if mes == 12:
+        return 1, ano + 1
+
+    return mes + 1, ano
+
+
+def calcularSaldoFechamentoMes(mes, ano):
+    """
+    Calcula o saldo no encerramento de um mês a partir do início do
+    controle de saldo. O fechamento de cada período é carregado
+    automaticamente para o período seguinte.
+    """
+    primeiro_periodo = obterInicioControleSaldo()
+
+    if (ano, mes) < primeiro_periodo:
+        return 0.0
+
+    configuracoes = lerConfiguracoes()
     abatimentos = lerAbatimentosFaturas()
-    valor_abatido = abatimentos.get(
-        f"{hoje.month:02d}/{hoje.year}",
-        0.0
-    )
+    saldo = 0.0
+    ano_atual, mes_atual = primeiro_periodo
 
-    saldo_inicial = (
-        receitas
-        - reserva
-        - compromissos
-        - fatura
-        - despesas
-        - valor_abatido
-    )
+    while (ano_atual, mes_atual) <= (ano, mes):
+        receitas = somarReceitasPorMes(mes_atual, ano_atual)
+        reserva = (
+            somarReceitasParaReservaNoMes(mes_atual, ano_atual)
+            * (configuracoes["percentualReserva"] / 100)
+        )
+        compromissos = somarCompromissosPorMes(mes_atual, ano_atual)
 
+        chave_fatura_mes = f"{mes_atual:02d}/{ano_atual}"
+        fatura = (
+            somarFaturaPorMes(mes_atual, ano_atual)
+            - abatimentos.get(chave_fatura_mes, 0.0)
+        )
+        despesas = somarDespesasAVista(mes_atual, ano_atual)
 
-    return saldo_inicial
+        ultimo_dia = monthrange(ano_atual, mes_atual)[1]
+        data_fechamento = converterData(
+            f"{ultimo_dia:02d}/{mes_atual:02d}/{ano_atual}"
+        )
+        mes_proxima_fatura, ano_proxima_fatura = determinarMesFatura(
+            data_fechamento,
+            configuracoes["diaFechamento"]
+        )
+        chave_fatura_proxima = (
+            f"{mes_proxima_fatura:02d}/{ano_proxima_fatura}"
+        )
+        abatimento_proxima_fatura = abatimentos.get(
+            chave_fatura_proxima,
+            0.0
+        )
+
+        saldo += (
+            receitas
+            - reserva
+            - compromissos
+            - fatura
+            - despesas
+            - abatimento_proxima_fatura
+        )
+
+        mes_atual, ano_atual = avancarPeriodo(mes_atual, ano_atual)
+
+    return saldo
 
 
 def calcularSaldoDisponivel():
@@ -571,7 +625,10 @@ def calcularSaldoDisponivel():
 
     reserva_mes = calcularValorGuardar()
 
-    gastos_fixos = somarCompromissosMensais()
+    gastos_fixos = somarCompromissosPorMes(
+        hoje.month,
+        hoje.year
+    )
 
     # Fatura que vence no mês atual
     fatura_mes = somarFaturaPorMes(

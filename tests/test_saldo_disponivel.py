@@ -3,141 +3,147 @@ from datetime import datetime
 import backend.calculos as calculos
 
 
-def test_saldo_disponivel_em_01_09_2026():
+def test_saldo_disponivel_carrega_fechamento_setembro_para_outubro(
+        monkeypatch):
     """
-    Cenário real observado na virada de agosto para setembro:
+    Reproduz a virada agosto -> setembro -> outubro sem saldoInicial.
 
-    Saldo disponível em 31/08/2026: R$ 128,89
-    Fatura bruta de setembro:       R$ 874,18
-    Abatimento da fatura:           R$ 300,00
-    Fatura líquida:                 R$ 574,18
-    Compromissos de setembro:       R$ 739,78
-    Receitas em setembro:           R$ 0,00
-    Despesas à vista em setembro:   R$ 0,00
-
-    Saldo esperado:
-    128,89 - 574,18 - 739,78 = -1.185,07
+    Agosto fecha em R$ 128,91. Setembro tem fluxo líquido de -R$ 102,72,
+    já considerando R$ 300,00 abatidos da fatura de setembro. Logo,
+    setembro fecha em R$ 26,19 e outubro deve iniciar com esse valor.
     """
-
     class DataFixa:
         @classmethod
         def today(cls):
-            return datetime(2026, 9, 1)
+            return datetime(2026, 10, 1)
 
-    calculos.datetime = DataFixa
-
-    calculos.lerConfiguracoes = lambda: {
-        "receitaMensal": 0.0,
-        "percentualReserva": 0.0,
-        "saldoInicial": 128.89,
-        "limiteCartao": 5000.0,
-        "diaFechamento": 3,
-        "diaVencimento": 10,
-    }
-
-    calculos.somarReceitasPorMes = lambda mes, ano: 0.0
-    calculos.calcularValorGuardar = lambda: 0.0
-    calculos.somarCompromissosMensais = lambda: 739.78
-    calculos.somarDespesasAVista = lambda mes, ano: 0.0
-
-    # Fatura bruta = R$ 874,18
-    calculos.somarFaturaPorMes = lambda mes, ano: 874.18
-
-    # Abatimento real registrado = R$ 300,00
-    calculos.lerAbatimentosFaturas = lambda: {
-        "09/2026": 300.00
-    }
-
-    saldo = calculos.calcularSaldoDisponivel()
-
-    saldo_esperado = -1185.07
-
-    assert round(saldo, 2) == saldo_esperado
-
-
-    def test_diagnostico_saldo_real():
-        """
-    Mostra no terminal os valores reais usados
-    pelo cálculo do saldo disponível.
-    """
-
-    class DataFixa:
-        @classmethod
-        def today(cls):
-            return datetime(2026, 9, 1)
-
-    calculos.datetime = DataFixa
-
-    saldo = calculos.calcularSaldoDisponivel()
-
-    print("\n===== DIAGNÓSTICO SALDO =====")
-    print("Saldo calculado:", saldo)
-
-
-    def test_diagnostico_mostrar_resumo():
-        class DataFixa:
-            @classmethod
-            def today(cls):
-                return datetime(2026, 9, 1)
-
-    calculos.datetime = DataFixa
-
-    calculos.lerConfiguracoes = lambda: {
-        "receitaMensal": 0.0,
-        "percentualReserva": 0.0,
-        "saldoInicial": 128.89,
-        "limiteCartao": 5000.0,
-        "diaFechamento": 3,
-        "diaVencimento": 10,
-    }
-
-    calculos.somarReceitasPorMes = lambda mes, ano: 0.0
-    calculos.somarReceitasParaReservaNoMes = lambda mes, ano: 0.0
-    calculos.somarDespesasAVista = lambda mes, ano: 0.0
-    calculos.calcularValorGuardar = lambda: 0.0
-    calculos.somarCompromissosMensais = lambda: 739.78
-    calculos.somarFaturaPorMes = lambda mes, ano: 874.18
-
-    calculos.lerAbatimentosFaturas = lambda: {
-        "09/2026": 300.00
-    }
-
-    resumo = calculos.mostrarResumo()
-
-    print("\n===== DIAGNÓSTICO MOSTRAR RESUMO =====")
-    print("saldoDisponivel:", resumo["saldoDisponivel"])
-
-
-    def test_diagnostico_com_valor_guardar():
-        class DataFixa:
-            @classmethod
-            def today(cls):
-                return datetime(2026, 9, 1)
-
-    calculos.datetime = DataFixa
-
-    calculos.lerConfiguracoes = lambda: {
+    monkeypatch.setattr(calculos, "datetime", DataFixa)
+    monkeypatch.setattr(calculos, "lerConfiguracoes", lambda: {
         "receitaMensal": 2000.0,
         "percentualReserva": 30.0,
-        "saldoInicial": 0.0,
         "limiteCartao": 5000.0,
         "diaFechamento": 3,
         "diaVencimento": 10,
+    })
+    monkeypatch.setattr(calculos, "lerMovimentacoes", lambda: [
+        {"data": "01/08/2026"},
+        {"data": "01/09/2026"},
+        {"data": "01/10/2026"},
+    ])
+
+    receitas = {
+        (8, 2026): 428.91,
+        (9, 2026): 3304.22,
+        (10, 2026): 2000.00,
+    }
+    reserva_base = {
+        (8, 2026): 0.0,
+        (9, 2026): 2000.00,
+        (10, 2026): 2000.00,
+    }
+    faturas = {
+        (8, 2026): 0.0,
+        (9, 2026): 874.18,
+        (10, 2026): 475.49,
+    }
+    despesas = {
+        (8, 2026): 0.0,
+        (9, 2026): 1492.98,
+        (10, 2026): 0.0,
     }
 
-    calculos.somarReceitasPorMes = lambda mes, ano: 0.0
-    calculos.somarReceitasParaReservaNoMes = lambda mes, ano: 0.0
-    calculos.somarDespesasAVista = lambda mes, ano: 0.0
-    calculos.calcularValorGuardar = lambda: 600.0
-    calculos.somarCompromissosMensais = lambda: 739.78
-    calculos.somarFaturaPorMes = lambda mes, ano: 874.18
+    monkeypatch.setattr(
+        calculos,
+        "somarReceitasPorMes",
+        lambda mes, ano: receitas.get((mes, ano), 0.0),
+    )
+    monkeypatch.setattr(
+        calculos,
+        "somarReceitasParaReservaNoMes",
+        lambda mes, ano: reserva_base.get((mes, ano), 0.0),
+    )
+    monkeypatch.setattr(
+        calculos,
+        "somarCompromissosPorMes",
+        lambda mes, ano: 739.78 if (mes, ano) in {
+            (9, 2026), (10, 2026)
+        } else 0.0,
+    )
+    monkeypatch.setattr(calculos, "somarCompromissosMensais", lambda: 739.78)
+    monkeypatch.setattr(
+        calculos,
+        "somarFaturaPorMes",
+        lambda mes, ano: faturas.get((mes, ano), 0.0),
+    )
+    monkeypatch.setattr(
+        calculos,
+        "somarDespesasAVista",
+        lambda mes, ano: despesas.get((mes, ano), 0.0),
+    )
+    monkeypatch.setattr(
+        calculos,
+        "lerAbatimentosFaturas",
+        lambda: {"09/2026": 300.0},
+    )
 
-    calculos.lerAbatimentosFaturas = lambda: {
-        "09/2026": 300.00
-    }
+    assert round(calculos.calcularSaldoFechamentoMes(9, 2026), 2) == 26.19
+    assert round(calculos.calcularSaldoInicial(), 2) == 26.19
+    assert round(calculos.calcularSaldoDisponivel(), 2) == 210.92
 
-    saldo = calculos.calcularSaldoDisponivel()
 
-    print("\n===== DIAGNÓSTICO COM VALOR A GUARDAR =====")
-    print("Valor a guardar:", 600.00)
-    print("Saldo calculado:", saldo)
+def test_inicio_do_saldo_em_agosto_preserva_faturas_retroativas(
+        monkeypatch):
+    """
+    Março a julho são histórico retroativo do cartão. Eles continuam
+    formando as faturas, mas não participam do saldo disponível, cujo
+    histórico começa em agosto de 2026.
+    """
+    configuracoes_reais = calculos.lerConfiguracoes
+
+    def configuracoes_sem_saldo_inicial():
+        configuracoes = configuracoes_reais().copy()
+        configuracoes.pop("saldoInicial")
+        return configuracoes
+
+    monkeypatch.setattr(
+        calculos,
+        "lerConfiguracoes",
+        configuracoes_sem_saldo_inicial,
+    )
+
+    assert calculos.obterInicioControleSaldo() == (2026, 8)
+
+    # Compra de março e compras de julho continuam formando faturas.
+    assert round(calculos.somarFaturaPorMes(4, 2026), 2) == 263.69
+    assert round(calculos.somarFaturaPorMes(8, 2026), 2) == 472.68
+
+    # Meses retroativos não acumulam compromissos no saldo disponível.
+    assert calculos.calcularSaldoFechamentoMes(7, 2026) == 0.0
+
+    assert round(calculos.calcularSaldoFechamentoMes(8, 2026), 2) == 128.87
+
+    class DataAgosto:
+        @classmethod
+        def today(cls):
+            return datetime(2026, 8, 31)
+
+    monkeypatch.setattr(calculos, "datetime", DataAgosto)
+    assert calculos.calcularSaldoInicial() == 0.0
+    assert round(calculos.calcularSaldoDisponivel(), 2) == 128.87
+
+    class DataSetembro:
+        @classmethod
+        def today(cls):
+            return datetime(2026, 9, 30)
+
+    monkeypatch.setattr(calculos, "datetime", DataSetembro)
+    assert round(calculos.calcularSaldoInicial(), 2) == 128.87
+    assert round(calculos.calcularSaldoDisponivel(), 2) == 26.15
+
+    class DataOutubro:
+        @classmethod
+        def today(cls):
+            return datetime(2026, 10, 1)
+
+    monkeypatch.setattr(calculos, "datetime", DataOutubro)
+    assert round(calculos.calcularSaldoInicial(), 2) == 26.15
