@@ -236,6 +236,11 @@ def lerCompromissosMensais():
     aba_compromissos = workbook["CompromissosMensais"]
 
     compromissos = []
+    coluna_inicio, schema_alterado = _garantirColunaInicioVigencia(
+        aba_compromissos
+    )
+    if schema_alterado:
+        workbook.save(CAMINHO_PLANILHA)
 
     for numeroLinha, linha in enumerate (aba_compromissos.iter_rows(
             min_row=2,
@@ -247,6 +252,10 @@ def lerCompromissosMensais():
         valor = linha[1]
         ultimaAlteracao = linha[2] if len(linha) > 2 else None
         valorAnterior = linha[3] if len(linha) > 3 else None
+        inicioVigencia = aba_compromissos.cell(
+            row=numeroLinha,
+            column=coluna_inicio
+        ).value
 
         if descricao is not None:
 
@@ -255,11 +264,48 @@ def lerCompromissosMensais():
                 "descricao": descricao,
                 "valor": valor,
                 "ultimaAlteracao": ultimaAlteracao,
-                "valorAnterior": valorAnterior
+                "valorAnterior": valorAnterior,
+                "inicioVigencia": inicioVigencia
 
             })
 
     return compromissos
+
+
+def _garantirColunaInicioVigencia(aba_compromissos):
+    """Acrescenta inicio_vigencia e dá aos registros legados o marco do saldo."""
+    alterado = False
+    cabecalhos = {
+        str(aba_compromissos.cell(row=1, column=coluna).value or "")
+        .strip().lower(): coluna
+        for coluna in range(1, aba_compromissos.max_column + 1)
+    }
+    coluna = cabecalhos.get("inicio_vigencia")
+    if coluna is None:
+        coluna = aba_compromissos.max_column + 1
+        aba_compromissos.cell(row=1, column=coluna).value = "inicio_vigencia"
+        alterado = True
+
+    for linha in range(2, aba_compromissos.max_row + 1):
+        if aba_compromissos.cell(row=1, column=1).value is None:
+            continue
+        if aba_compromissos.cell(row=linha, column=1).value is None:
+            continue
+        celula = aba_compromissos.cell(row=linha, column=coluna)
+        if celula.value is None or str(celula.value).strip() == "":
+            descricao = str(aba_compromissos.cell(row=linha, column=1).value).strip().casefold()
+            valor = aba_compromissos.cell(row=linha, column=2).value
+            try:
+                academia_nova = descricao == "academia" and float(valor or 0) == 100.0
+            except (TypeError, ValueError):
+                academia_nova = False
+            celula.value = (
+                "01/2027"
+                if academia_nova
+                else "08/2026"
+            )
+            alterado = True
+    return coluna, alterado
 
 
 def lerMovimentacoes():
@@ -618,7 +664,8 @@ def adicionarMovimentacao(
 
 def adicionarCompromissoMensal(
     descricao,
-    valor
+    valor,
+    inicioVigencia=None
 ):
     """
     Adiciona um compromisso mensal à planilha.
@@ -631,6 +678,7 @@ def adicionarCompromissoMensal(
     workbook = abrirPlanilha()
 
     aba_compromissos = workbook["CompromissosMensais"]
+    coluna_inicio, _ = _garantirColunaInicioVigencia(aba_compromissos)
 
     proximaLinha = encontrarPrimeiraLinhaVazia(
         aba_compromissos
@@ -640,6 +688,10 @@ def adicionarCompromissoMensal(
     aba_compromissos[f"B{proximaLinha}"] = valor
     aba_compromissos[f"C{proximaLinha}"] = None
     aba_compromissos[f"D{proximaLinha}"] = None
+    inicio = normalizarMesAno(inicioVigencia)
+    if inicio is None:
+        inicio = datetime.today().strftime("%m/%Y")
+    aba_compromissos.cell(row=proximaLinha, column=coluna_inicio).value = inicio
 
     workbook.save(CAMINHO_PLANILHA)
 

@@ -1,5 +1,6 @@
 import customtkinter as ctk
 from tkinter import messagebox
+from datetime import datetime
 
 from backend.excel_manager import (
     adicionarCompromissoMensal,
@@ -191,6 +192,21 @@ class Compromissos(ctk.CTkFrame):
             pady=10
         )
 
+        self.campo_inicio_vigencia = ctk.CTkOptionMenu(
+            self.frame_formulario,
+            values=self.opcoes_inicio_vigencia(),
+            height=38,
+        )
+        self.campo_inicio_vigencia.set(datetime.today().strftime("%m/%Y"))
+        ctk.CTkLabel(
+            self.frame_formulario,
+            text="Mês de início (MM/AAAA)",
+            text_color=TEXTO_SECUNDARIO,
+        ).grid(row=2, column=0, sticky="w", padx=20, pady=(8, 0))
+        self.campo_inicio_vigencia.grid(
+            row=3, column=0, sticky="ew", padx=20, pady=(0, 10)
+        )
+
         # ==========================
         # BOTÃO ADICIONAR
         # ==========================
@@ -201,7 +217,7 @@ class Compromissos(ctk.CTkFrame):
             command=self.adicionar_compromisso
         )
         self.botao_adicionar.grid(
-            row=2,
+            row=4,
             column=0,
             sticky="ew",
             padx=20,
@@ -218,7 +234,7 @@ class Compromissos(ctk.CTkFrame):
             command=self.alterar_selecionado
         )
         self.botao_alterar.grid(
-            row=3,
+            row=5,
             column=0,
             sticky="ew",
             padx=20,
@@ -235,7 +251,7 @@ class Compromissos(ctk.CTkFrame):
             command=self.excluir_selecionado
         )
         self.botao_excluir.grid(
-            row=4,
+            row=6,
             column=0,
             sticky="ew",
             padx=20,
@@ -259,7 +275,8 @@ class Compromissos(ctk.CTkFrame):
 
         cabecalho = [
             "Compromisso",
-            "Valor"
+            "Valor",
+            "Início"
         ]
 
         for coluna, texto in enumerate(cabecalho):
@@ -276,6 +293,8 @@ class Compromissos(ctk.CTkFrame):
                 pady=(12, 8),
                 sticky="w"
             )
+
+        self.frame_lista.grid_columnconfigure(2, weight=1)
 
         for indice, compromisso in enumerate(
             self.compromissos,
@@ -314,6 +333,19 @@ class Compromissos(ctk.CTkFrame):
                 sticky="w"
             )
 
+            ctk.CTkLabel(
+                self.frame_lista,
+                text=compromisso.get("inicioVigencia", "08/2026"),
+                anchor="w",
+                text_color=TEXTO_SECUNDARIO,
+            ).grid(
+                row=indice,
+                column=2,
+                padx=12,
+                pady=8,
+                sticky="w",
+            )
+
     # ==========================
     # SELECIONAR COMPROMISSO
     # ==========================
@@ -345,6 +377,25 @@ class Compromissos(ctk.CTkFrame):
             0,
             str(compromisso["valor"])
         )
+        self.campo_inicio_vigencia.set(
+            compromisso.get("inicioVigencia", "08/2026")
+        )
+        self.campo_inicio_vigencia.configure(state="disabled")
+
+    @staticmethod
+    def opcoes_inicio_vigencia():
+        opcoes = []
+        ano, mes = 2026, 8
+        for _ in range(15 * 12):
+            opcoes.append(f"{mes:02d}/{ano}")
+            mes += 1
+            if mes == 13:
+                mes = 1
+                ano += 1
+        atual = datetime.today().strftime("%m/%Y")
+        if atual not in opcoes:
+            opcoes.insert(0, atual)
+        return opcoes
 
     # ==========================
     # ADICIONAR
@@ -386,7 +437,8 @@ class Compromissos(ctk.CTkFrame):
 
         adicionarCompromissoMensal(
             descricao,
-            valor
+            valor,
+            self.campo_inicio_vigencia.get(),
         )
 
         self.limpar_formulario()
@@ -518,3 +570,6 @@ class Compromissos(ctk.CTkFrame):
             0,
             "end"
         )
+
+        self.campo_inicio_vigencia.configure(state="normal")
+        self.campo_inicio_vigencia.set(datetime.today().strftime("%m/%Y"))

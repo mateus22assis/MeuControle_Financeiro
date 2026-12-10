@@ -101,7 +101,7 @@ def somarFaturaPorMes(mes, ano):
                     total += float(valor)
     return total
 
-def somarCompromissosMensais():
+def somarCompromissosMensais(mes=None, ano=None):
 
     """
     Soma os valores dos compromissos mensais cadastrados.
@@ -111,49 +111,45 @@ def somarCompromissosMensais():
     Retorna o total dos gastos fixos mensais.
     """
 
+    if mes is None or ano is None:
+        hoje = datetime.today()
+        mes, ano = hoje.month, hoje.year
+
     compromissos = lerCompromissosMensais()
 
     total = 0
 
     for compromisso in compromissos:
 
-        valor = compromisso["valor"]
-
-        if valor is not None:
-            total += float(valor)
+        total += _valorCompromissoNoMes(compromisso, mes, ano)
 
     return total
 
 def somarCompromissosPorMes(mes, ano):
     compromissos = lerCompromissosMensais()
+    return sum(
+        _valorCompromissoNoMes(compromisso, mes, ano)
+        for compromisso in compromissos
+    )
 
-    total = 0.0
 
-    for compromisso in compromissos:
-        valorAtual = float(compromisso["valor"] or 0)
-        valorAnterior = compromisso["valorAnterior"]
-        ultimaAlteracao = normalizarMesAno(
-            compromisso["ultimaAlteracao"]
-        )
+def _valorCompromissoNoMes(compromisso, mes, ano):
+    periodo = (int(ano), int(mes))
+    inicio = normalizarMesAno(compromisso.get("inicioVigencia")) or "08/2026"
+    mes_inicio, ano_inicio = map(int, inicio.split("/"))
+    if periodo < (ano_inicio, mes_inicio):
+        return 0.0
 
-        if ultimaAlteracao is None:
-            total += valorAtual
-            continue
+    valor_atual = float(compromisso["valor"] or 0)
+    valor_anterior = compromisso["valorAnterior"]
+    ultima_alteracao = normalizarMesAno(compromisso["ultimaAlteracao"])
+    if ultima_alteracao is None or valor_anterior is None:
+        return valor_atual
 
-        mesAlteracao, anoAlteracao = map(
-            int,
-            ultimaAlteracao.split("/")
-        )
-
-        periodo = (ano, mes)
-        periodoAlteracao = (anoAlteracao, mesAlteracao)
-
-        if periodo < periodoAlteracao and valorAnterior is not None:
-            total += float(valorAnterior)
-        else:
-            total += valorAtual
-
-    return total
+    mes_alteracao, ano_alteracao = map(int, ultima_alteracao.split("/"))
+    if periodo < (ano_alteracao, mes_alteracao):
+        return float(valor_anterior)
+    return valor_atual
 
 
 def somarReceitas():
@@ -295,11 +291,11 @@ def calcularCapacidadeComprometimento():
     perc_reserva = configuracoes["percentualReserva"]
     
     reserva = renda * (perc_reserva / 100)
-    gastos_fixos = somarCompromissosMensais()
     
     # Próxima fatura
     hoje = datetime.today()
     mes_prox, ano_prox = determinarMesFatura(hoje, configuracoes["diaFechamento"])
+    gastos_fixos = somarCompromissosPorMes(mes_prox, ano_prox)
     fatura_prox = somarFaturaPorMes(mes_prox, ano_prox)
 
     abatimentos = lerAbatimentosFaturas()
