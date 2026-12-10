@@ -3,6 +3,7 @@ from gui.menu import MenuLateral
 from gui.dashboard import Dashboard
 from gui.movimentacoes import Movimentacoes
 from gui.compromissos import Compromissos
+from gui.faturas import Faturas
 from gui.categorias import Categorias
 from gui.configuracoes import Configuracoes
 from gui.resumo import ResumoFinanceiro
@@ -30,6 +31,7 @@ class App(ctk.CTk):
         self.resizable(True, True)
 
         self.overlay_configuracoes = None  # Variável para armazenar a referência da janela de configurações
+        self.dashboard = None
 
 
 #configura o grid da janela
@@ -67,6 +69,7 @@ class App(ctk.CTk):
             "Dashboard": self.mostrar_dashboard,
             "Movimentações": self.mostrar_movimentacoes,
             "Compromissos": self.mostrar_compromissos,
+            "Faturas": self.mostrar_faturas,
             "Categorias": self.mostrar_categorias,
             "Configurações": self.abrir_configuracoes
         })
@@ -89,8 +92,8 @@ class App(ctk.CTk):
     def mostrar_dashboard(self):
         self.limpar_frame_conteudo()
 
-        dashboard = Dashboard(self.frame_conteudo)
-        dashboard.pack(expand=True, fill="both")
+        self.dashboard = Dashboard(self.frame_conteudo)
+        self.dashboard.pack(expand=True, fill="both")
 
     def mostrar_movimentacoes(self):
         self.limpar_frame_conteudo()
@@ -108,6 +111,12 @@ class App(ctk.CTk):
 
         compromissos = Compromissos(self.frame_conteudo)
         compromissos.pack(expand=True, fill="both")
+
+    def mostrar_faturas(self):
+        self.limpar_frame_conteudo()
+
+        faturas = Faturas(self.frame_conteudo)
+        faturas.pack(expand=True, fill="both")
 
     def mostrar_categorias(self):
         self.limpar_frame_conteudo()
@@ -134,7 +143,10 @@ class App(ctk.CTk):
 
         frame_configuracoes.pack_propagate(False)  # Impede que o frame se ajuste automaticamente ao conteúdo
 
-        configuracoes = Configuracoes(frame_configuracoes)
+        configuracoes = Configuracoes(
+            frame_configuracoes,
+            ao_salvar=self.atualizar_telas_apos_salvar_configuracoes
+        )
         configuracoes.pack(expand=True, fill="both")
 
         botao_fechar = ctk.CTkButton(
@@ -155,6 +167,8 @@ class App(ctk.CTk):
 
 
     def limpar_frame_conteudo(self):
+        self.dashboard = None
+
         if self.overlay_configuracoes is not None:
             self.fechar_configuracoes()
 
@@ -170,6 +184,12 @@ class App(ctk.CTk):
             resumo['faturaProximoMes'],
             resumo['capacidadeComprometimento']
         )
+
+    def atualizar_telas_apos_salvar_configuracoes(self):
+        self.atualizar_resumo()
+
+        if self.dashboard is not None:
+            self.dashboard.atualizar_dados()
 
   
 

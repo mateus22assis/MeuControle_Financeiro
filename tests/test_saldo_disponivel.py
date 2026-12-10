@@ -25,6 +25,11 @@ def test_saldo_disponivel_carrega_fechamento_setembro_para_outubro(
         "diaFechamento": 3,
         "diaVencimento": 10,
     })
+    monkeypatch.setattr(
+        calculos,
+        "lerPercentualReservaNoMes",
+        lambda mes, ano: 30.0,
+    )
     monkeypatch.setattr(calculos, "lerMovimentacoes", lambda: [
         {"data": "01/08/2026"},
         {"data": "01/09/2026"},
@@ -109,6 +114,11 @@ def test_inicio_do_saldo_em_agosto_preserva_faturas_retroativas(
         calculos,
         "lerConfiguracoes",
         configuracoes_sem_saldo_inicial,
+    )
+    monkeypatch.setattr(
+        calculos,
+        "lerPercentualReservaNoMes",
+        lambda mes, ano: 30.0,
     )
 
     assert calculos.obterInicioControleSaldo() == (2026, 8)

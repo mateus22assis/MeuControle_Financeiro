@@ -3,6 +3,7 @@ from datetime import datetime
 
 from backend.excel_manager import (
     lerConfiguracoes,
+    lerPercentualReservaNoMes,
     lerCompromissosMensais,
     lerMovimentacoes,
     converterData,
@@ -493,9 +494,8 @@ def calcularValorGuardar():
     Calcula o valor mensal reservado para economia baseado nas receitas do mês atual.
     """
     hoje = datetime.today()
-    configuracoes = lerConfiguracoes()
     receitaParaReserva = somarReceitasParaReservaNoMes(hoje.month, hoje.year)
-    percentualReserva = configuracoes["percentualReserva"]
+    percentualReserva = lerPercentualReservaNoMes(hoje.month, hoje.year)
 
     return receitaParaReserva * (percentualReserva / 100)
 
@@ -553,7 +553,7 @@ def calcularSaldoFechamentoMes(mes, ano):
         receitas = somarReceitasPorMes(mes_atual, ano_atual)
         reserva = (
             somarReceitasParaReservaNoMes(mes_atual, ano_atual)
-            * (configuracoes["percentualReserva"] / 100)
+            * (lerPercentualReservaNoMes(mes_atual, ano_atual) / 100)
         )
         compromissos = somarCompromissosPorMes(mes_atual, ano_atual)
 

@@ -24,11 +24,13 @@ from gui.tema import (
 
 class Configuracoes(ctk.CTkFrame):
 
-    def __init__(self, parent):
+    def __init__(self, parent, ao_salvar=None):
         super().__init__(
             parent,
             fg_color=FUNDO_PRINCIPAL
         )
+
+        self.ao_salvar = ao_salvar
 
         self.grid_columnconfigure(0, weight=1)
 
@@ -352,6 +354,9 @@ class Configuracoes(ctk.CTkFrame):
         salvarLimiteCartao(limite)
         salvarDiaFechamento(fechamento)
         salvarDiaVencimento(vencimento)
+
+        if self.ao_salvar is not None:
+            self.ao_salvar()
 
         messagebox.showinfo(
             "Configurações",

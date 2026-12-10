@@ -22,6 +22,9 @@ CAMINHO_PLANILHA = os.path.join(
 
 print("CAMINHO DA PLANILHA:", CAMINHO_PLANILHA)
 print("PLANILHA EXISTE:", os.path.exists(CAMINHO_PLANILHA))
+
+INICIO_HISTORICO_PERCENTUAL_RESERVA = (8, 2026)
+NOME_ABA_HISTORICO_CONFIGURACOES = "HistoricoConfiguracoes"
 # ==========================
 # UTILITÁRIOS
 # ==========================
@@ -220,6 +223,113 @@ def lerConfiguracoes():
             )
 
     return configuracoes
+
+
+def _parseMesAnoHistorico(valor):
+    if isinstance(valor, datetime):
+        return valor.month, valor.year
+
+    texto = str(valor or "").strip()
+    correspondencia = re.fullmatch(r"(\d{1,2})/(\d{4})", texto)
+    if not correspondencia:
+        return None
+
+    mes, ano = map(int, correspondencia.groups())
+    if not 1 <= mes <= 12:
+        return None
+    return mes, ano
+
+
+def _registrosHistoricoPercentual(aba_historico):
+    registros = []
+
+    for numero_linha, linha in enumerate(
+        aba_historico.iter_rows(min_row=2, values_only=True),
+        start=2
+    ):
+        if len(linha) < 3 or str(linha[0]).strip() != "percentualReserva":
+            continue
+
+        periodo = _parseMesAnoHistorico(linha[2])
+        try:
+            percentual = float(linha[1])
+        except (TypeError, ValueError):
+            continue
+
+        if periodo is not None:
+            registros.append((periodo[1], periodo[0], numero_linha, percentual))
+
+    return registros
+
+
+def _garantirHistoricoConfiguracoes(workbook, percentual_atual):
+    nome_aba = NOME_ABA_HISTORICO_CONFIGURACOES
+    if nome_aba not in workbook.sheetnames:
+        aba_historico = workbook.create_sheet(nome_aba)
+    else:
+        aba_historico = workbook[nome_aba]
+
+    registros = _registrosHistoricoPercentual(aba_historico)
+    alterado = False
+
+    cabecalho = ["Configuração", "Valor", "Data início"]
+    if [aba_historico.cell(1, coluna).value for coluna in range(1, 4)] != cabecalho:
+        for coluna, valor in enumerate(cabecalho, start=1):
+            aba_historico.cell(1, coluna).value = valor
+        alterado = True
+
+    if not registros:
+        mes_inicio, ano_inicio = INICIO_HISTORICO_PERCENTUAL_RESERVA
+        aba_historico.append([
+            "percentualReserva",
+            30.0,
+            f"{mes_inicio:02d}/{ano_inicio}"
+        ])
+        registros = _registrosHistoricoPercentual(aba_historico)
+        alterado = True
+
+    registro_recente = max(registros)
+    percentual_registrado = registro_recente[3]
+    try:
+        percentual_atual = float(percentual_atual)
+    except (TypeError, ValueError):
+        percentual_atual = percentual_registrado
+
+    if abs(percentual_atual - percentual_registrado) > 1e-9:
+        hoje = datetime.today()
+        aba_historico.append([
+            "percentualReserva",
+            percentual_atual,
+            hoje.strftime("%m/%Y")
+        ])
+        alterado = True
+
+    return aba_historico, alterado
+
+
+def lerPercentualReservaNoMes(mes, ano):
+    """Retorna o percentual de reserva vigente no mês informado."""
+    workbook = abrirPlanilha()
+    configuracoes = lerConfiguracoes()
+    aba_historico, alterado = _garantirHistoricoConfiguracoes(
+        workbook,
+        configuracoes["percentualReserva"]
+    )
+
+    if alterado:
+        workbook.save(CAMINHO_PLANILHA)
+
+    periodo_consulta = (int(ano), int(mes))
+    registros_validos = [
+        registro
+        for registro in _registrosHistoricoPercentual(aba_historico)
+        if (registro[0], registro[1]) <= periodo_consulta
+    ]
+
+    if registros_validos:
+        return max(registros_validos)[3]
+
+    return float(configuracoes["percentualReserva"])
 
 
 def lerCompromissosMensais():
@@ -421,11 +531,26 @@ def salvarPercentualReserva(valor):
     """
 
     workbook = abrirPlanilha()
-
     aba_configuracoes = workbook["Configuracoes"]
+    percentual_atual = aba_configuracoes["B3"].value
+    aba_historico, _ = _garantirHistoricoConfiguracoes(
+        workbook,
+        percentual_atual
+    )
 
-    aba_configuracoes["B3"] = valor
+    registros = _registrosHistoricoPercentual(aba_historico)
+    percentual_novo = float(valor)
+    percentual_registrado = max(registros)[3]
 
+    if abs(percentual_novo - percentual_registrado) > 1e-9:
+        hoje = datetime.today()
+        aba_historico.append([
+            "percentualReserva",
+            percentual_novo,
+            hoje.strftime("%m/%Y")
+        ])
+
+    aba_configuracoes["B3"] = percentual_novo
     workbook.save(CAMINHO_PLANILHA)
 
 def salvarLimiteCartao(valor):
